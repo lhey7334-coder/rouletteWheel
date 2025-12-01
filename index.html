@@ -18,17 +18,16 @@
         margin: 30px auto;
     }
 
-    /* 🔺 Arrow Pointer (RIGHT SIDE, pointing inward) */
+    /* Arrow pointer on the right, pointing inward */
     #pointer {
         width: 0;
         height: 0;
         border-top: 25px solid transparent;
         border-bottom: 25px solid transparent;
-        border-right: 40px solid yellow;  /* points inward toward wheel */
-
+        border-right: 40px solid yellow;
         position: absolute;
         top: 50%;
-        right: -5px;      /* slight offset so it sits correctly at wheel edge */
+        right: -5px;
         transform: translateY(-50%);
         z-index: 999;
     }
@@ -45,27 +44,61 @@
         cursor: pointer;
         border-radius: 10px;
     }
+
+    /* Name input screen */
+    #nameOverlay {
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: rgba(0,0,0,0.9);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        flex-direction: column;
+        color: white;
+        z-index: 2000;
+    }
+
+    #nameOverlay input {
+        padding: 12px;
+        font-size: 20px;
+        width: 250px;
+        text-align: center;
+        border-radius: 8px;
+    }
+
+    #nameOverlay button {
+        margin-top: 15px;
+        padding: 12px 25px;
+        font-size: 20px;
+        cursor: pointer;
+    }
 </style>
 </head>
 <body>
 
 <h1>Realtime Roulette Wheel</h1>
 
-<div id="wrapper">
+<!-- Player name input -->
+<div id="nameOverlay">
+    <h2>Enter Your Name</h2>
+    <input id="playerNameInput" placeholder="Your Name">
+    <button onclick="savePlayerName()">Continue</button>
+</div>
+
+<div id="wrapper" style="display:none;">
     <div id="pointer"></div>
     <canvas id="wheelCanvas" width="500" height="500"></canvas>
 </div>
 
-<button id="spinBtn">🎡 SPIN</button>
+<button id="spinBtn" style="display:none;">🎡 SPIN</button>
 
 <!-- Firebase -->
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
 
 <script>
-/* -----------------------------------
-   🔥 FIREBASE INIT
------------------------------------ */
+/* FIREBASE INIT */
 const firebaseConfig = {
   apiKey: "AIzaSyCwpRezHGB1lana4k4i5Hd0-v3osGqEXoM",
   authDomain: "roulette-wheel-d1b69.firebaseapp.com",
@@ -79,18 +112,45 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
-/* -----------------------------------
-   🎡 WHEEL VARIABLES
------------------------------------ */
+/* WHEEL VARIABLES */
 const canvas = document.getElementById("wheelCanvas");
 const ctx = canvas.getContext("2d");
 let names = [];
 let rotation = 0;      
 let spinning = false;
+let playerName = "";
 
-/* -----------------------------------
-   🎨 DRAW WHEEL
------------------------------------ */
+/* SAVE PLAYER NAME */
+function savePlayerName() {
+    const input = document.getElementById("playerNameInput").value.trim();
+
+    if (input.length < 1) {
+        alert("Please enter your name.");
+        return;
+    }
+
+    playerName = input;
+    localStorage.setItem("playerName", playerName);
+
+    document.getElementById("nameOverlay").style.display = "none";
+    document.getElementById("wrapper").style.display = "block";
+    document.getElementById("spinBtn").style.display = "inline-block";
+
+    drawWithRotation();
+}
+
+/* LOAD NAME IF ALREADY ENTERED */
+window.onload = () => {
+    let saved = localStorage.getItem("playerName");
+    if (saved) {
+        playerName = saved;
+        document.getElementById("nameOverlay").style.display = "none";
+        document.getElementById("wrapper").style.display = "block";
+        document.getElementById("spinBtn").style.display = "inline-block";
+    }
+};
+
+/* DRAW WHEEL */
 function drawWheel() {
     ctx.clearRect(0, 0, 500, 500);
     if (names.length === 0) return;
@@ -98,17 +158,13 @@ function drawWheel() {
     const slices = names.length;
     const anglePerSlice = (2 * Math.PI) / slices;
 
+    const colors = ["#e63946","#f4a261","#2a9d8f","#264653","#e9c46a","#8a4fff","#ffbe0b","#3a86ff"];
+
     for (let i = 0; i < slices; i++) {
         let start = i * anglePerSlice;
         let end = start + anglePerSlice;
 
-        const colors = [
-    "#e63946", "#f4a261", "#2a9d8f", "#264653",
-    "#e9c46a", "#8a4fff", "#ffbe0b", "#3a86ff"
-];
-
-ctx.fillStyle = colors[i % colors.length];
-
+        ctx.fillStyle = colors[i % colors.length];
 
         ctx.beginPath();
         ctx.moveTo(250, 250);
@@ -127,9 +183,7 @@ ctx.fillStyle = colors[i % colors.length];
     }
 }
 
-/* -----------------------------------
-   🌀 APPLY ROTATION
------------------------------------ */
+/* APPLY ROTATION */
 function drawWithRotation() {
     ctx.save();
     ctx.translate(250, 250);
@@ -139,17 +193,17 @@ function drawWithRotation() {
     ctx.restore();
 }
 
-/* -----------------------------------
-   🔄 LIVE UPDATE FROM FIREBASE
------------------------------------ */
+/* FIREBASE LISTENER */
 db.ref("names").on("value", snap => {
-    names = snap.val() ? Object.values(snap.val()) : [];
+    let allNames = snap.val() ? Object.values(snap.val()) : [];
+
+    // Remove the player's own name
+    names = allNames.filter(n => n !== playerName);
+
     drawWithRotation();
 });
 
-/* -----------------------------------
-   🎯 SPIN WHEEL
------------------------------------ */
+/* SPIN FUNCTION */
 function spinWheel() {
     if (spinning || names.length === 0) return;
 
@@ -182,32 +236,32 @@ function spinWheel() {
     requestAnimationFrame(animate);
 }
 
-/* -----------------------------------
-   🎉 WINNER CALC (RIGHT SIDE POINTER)
------------------------------------ */
+/* WINNER DETECTION */
 function pickWinner() {
     const slices = names.length;
     const sliceAngle = 360 / slices;
 
     let deg = (rotation * 180 / Math.PI) % 360;
-
-    // Pointer is on RIGHT side → 0° reference is 0°
     let adjusted = (360 - deg + 360) % 360;
 
     let index = Math.floor(adjusted / sliceAngle);
-
     let winner = names[index];
+
     alert("🎉 Winner: " + winner);
 
+    // Remove ONLY from database
     db.ref("names").once("value", snap => {
         let keys = Object.keys(snap.val());
-        let removeKey = keys[index];
-        db.ref("names/" + removeKey).remove();
+        let list = Object.values(snap.val());
+        let removeIndex = list.indexOf(winner);
+        if (removeIndex >= 0) {
+            db.ref("names/" + keys[removeIndex]).remove();
+        }
     });
 }
 
 document.getElementById("spinBtn").onclick = spinWheel;
-
 </script>
 </body>
 </html>
+
